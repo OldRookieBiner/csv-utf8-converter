@@ -1,25 +1,34 @@
-import chardet
+import codecs
 
 
 def detect_encoding(file_path):
+    encodings_to_try = ['utf-8', 'gbk', 'gb2312', 'gb18030', 'big5', 'latin-1']
+
     with open(file_path, 'rb') as f:
         raw_data = f.read()
-        result = chardet.detect(raw_data)
-        encoding = result['encoding']
-        confidence = result['confidence']
 
-        if encoding is None:
-            return 'gbk', 0
+    if raw_data.startswith(b'\xff\xfe') or raw_data.startswith(b'\xfe\xff'):
+        return 'utf-16', 1.0
 
-        encoding_lower = encoding.lower()
-        if 'gb' in encoding_lower or 'gbk' in encoding_lower:
-            return 'gbk', confidence
-        elif 'utf' in encoding_lower or 'ascii' in encoding_lower:
-            return 'utf-8', confidence
-        elif 'gb18030' in encoding_lower:
-            return 'gb18030', confidence
+    if raw_data.startswith(b'\xef\xbb\xbf'):
+        return 'utf-8-sig', 1.0
 
-        return encoding, confidence
+    for encoding in encodings_to_try:
+        try:
+            raw_data.decode(encoding)
+            return encoding, 0.8
+        except (UnicodeDecodeError, LookupError):
+            continue
+
+    for encoding in encodings_to_try:
+        try:
+            with codecs.open(file_path, 'r', encoding=encoding) as f:
+                f.read()
+            return encoding, 0.7
+        except (UnicodeDecodeError, LookupError):
+            continue
+
+    return 'gbk', 0.5
 
 
 def try_read_with_encodings(file_path, encodings):
